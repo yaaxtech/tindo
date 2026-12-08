@@ -30,6 +30,30 @@ describe('serviço de autenticação', () => {
     );
   });
 
+  it('traduz exceção inesperada e erro de rede em mensagem amigável', async () => {
+    const supabase = clienteAuth();
+    supabase.auth.signInWithPassword.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(entrarComSenha('a@b.com', 'x', undefined, supabase as never)).rejects.toThrow(
+      /conectar agora/,
+    );
+    supabase.auth.signInWithOtp.mockResolvedValue({ error: { name: 'AuthRetryableFetchError' } });
+    await expect(
+      enviarLinkMagico('a@b.com', '/docs', undefined, supabase as never),
+    ).rejects.toThrow(/Sem conexão/);
+    supabase.auth.resetPasswordForEmail.mockRejectedValue(new Error('x'));
+    await expect(
+      solicitarRecuperacaoDeSenha('a@b.com', undefined, supabase as never),
+    ).rejects.toThrow(ErroDeAutenticacao);
+  });
+
+  it('login sem sessão devolvida vira erro', async () => {
+    const supabase = clienteAuth();
+    supabase.auth.signInWithPassword.mockResolvedValue({ data: { session: null }, error: null });
+    await expect(entrarComSenha('a@b.com', 'x', undefined, supabase as never)).rejects.toThrow(
+      /sessão/,
+    );
+  });
+
   it('não cria usuário ao pedir link mágico', async () => {
     const supabase = clienteAuth();
     await enviarLinkMagico(' pessoa@example.com ', '/docs', 'captcha', supabase as never);

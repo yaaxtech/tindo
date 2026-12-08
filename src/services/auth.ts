@@ -38,8 +38,26 @@ function mensagemDoErro(codigo?: string): string {
   return 'Não foi possível concluir agora. Tente novamente.';
 }
 
-function falhar(error: { code?: string } | null): void {
-  if (error) throw new ErroDeAutenticacao(mensagemDoErro(error.code));
+function falhar(error: { code?: string; name?: string } | null): void {
+  if (!error) return;
+  if (error.name === 'AuthRetryableFetchError' || error.name === 'AuthUnknownError') {
+    throw new ErroDeAutenticacao(
+      'Sem conexão com o servidor. Verifique a internet e tente de novo.',
+    );
+  }
+  throw new ErroDeAutenticacao(mensagemDoErro(error.code));
+}
+
+/** Exceção inesperada (rede caiu, cliente sem env…) vira mensagem amigável, nunca silêncio. */
+async function protegido<T>(operacao: () => Promise<T>): Promise<T> {
+  try {
+    return await operacao();
+  } catch (erro) {
+    if (erro instanceof ErroDeAutenticacao) throw erro;
+    throw new ErroDeAutenticacao(
+      'Não foi possível conectar agora. Verifique a internet e tente novamente.',
+    );
+  }
 }
 
 function erroDeEmailDeveSerNeutro(error: { code?: string } | null): boolean {
@@ -57,12 +75,17 @@ export async function entrarComSenha(
   captchaToken?: string,
   authClient?: AuthClient,
 ): Promise<void> {
-  const { error } = await cliente(authClient).auth.signInWithPassword({
-    email: email.trim(),
-    password: senha,
-    options: { captchaToken },
+  await protegido(async () => {
+    const { data, error } = await cliente(authClient).auth.signInWithPassword({
+      email: email.trim(),
+      password: senha,
+      options: { captchaToken },
+    });
+    falhar(error);
+    if (data && !data.session) {
+      throw new ErroDeAutenticacao('Não foi possível iniciar a sessão. Tente novamente.');
+    }
   });
-  falhar(error);
 }
 
 export async function cadastrarComSenha(
@@ -95,17 +118,19 @@ export async function enviarLinkMagico(
   captchaToken?: string,
   authClient?: AuthClient,
 ): Promise<void> {
-  const { error } = await cliente(authClient).auth.signInWithOtp({
-    email: email.trim(),
-    options: {
-      shouldCreateUser: false,
-      emailRedirectTo: urlDeCallback(destino),
-      captchaToken,
-    },
+  await protegido(async () => {
+    const { error } = await cliente(authClient).auth.signInWithOtp({
+      email: email.trim(),
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: urlDeCallback(destino),
+        captchaToken,
+      },
+    });
+    // Mantém a resposta indistinguível para não revelar quais e-mails têm conta.
+    if (erroDeEmailDeveSerNeutro(error)) return;
+    falhar(error);
   });
-  // Mantém a resposta indistinguível para não revelar quais e-mails têm conta.
-  if (erroDeEmailDeveSerNeutro(error)) return;
-  falhar(error);
 }
 
 export async function solicitarRecuperacaoDeSenha(
@@ -113,13 +138,15 @@ export async function solicitarRecuperacaoDeSenha(
   captchaToken?: string,
   authClient?: AuthClient,
 ): Promise<void> {
-  const { error } = await cliente(authClient).auth.resetPasswordForEmail(email.trim(), {
-    redirectTo: urlDeCallback('/nova-senha'),
-    captchaToken,
+  await protegido(async () => {
+    const { error } = await cliente(authClient).auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: urlDeCallback('/nova-senha'),
+      captchaToken,
+    });
+    // Mantém a resposta indistinguível para não revelar quais e-mails têm conta.
+    if (erroDeEmailDeveSerNeutro(error)) return;
+    falhar(error);
   });
-  // Mantém a resposta indistinguível para não revelar quais e-mails têm conta.
-  if (erroDeEmailDeveSerNeutro(error)) return;
-  falhar(error);
 }
 
 export async function atualizarSenha(senha: string, authClient?: AuthClient): Promise<void> {
