@@ -4,7 +4,7 @@ import { Turnstile, turnstileConfigurado } from '@/components/auth/Turnstile';
 import { destinoInternoSeguro } from '@/lib/auth/redirect';
 import { entrarComSenha, enviarLinkMagico } from '@/services/auth';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useState } from 'react';
 
 const MENSAGENS_DE_LINK: Record<string, string> = {
@@ -14,7 +14,6 @@ const MENSAGENS_DE_LINK: Record<string, string> = {
 };
 
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const destino = destinoInternoSeguro(searchParams.get('next'));
   const [email, setEmail] = useState('');
@@ -35,14 +34,15 @@ function LoginForm() {
     setCarregando('senha');
     try {
       await entrarComSenha(email, senha, captchaToken ?? undefined);
-      router.replace(destino);
-      router.refresh();
+      // Navegação completa: o cookie de sessão vai junto e não depende do cache de rotas
+      // (um redirecionamento antigo para /login ficava preso na navegação suave).
+      window.location.assign(destino);
+      return;
     } catch (error) {
       setErro(error instanceof Error ? error.message : 'Não foi possível entrar.');
       setResetCaptcha((valor) => valor + 1);
-    } finally {
-      setCarregando(null);
     }
+    setCarregando(null);
   }
 
   async function enviarLink() {
