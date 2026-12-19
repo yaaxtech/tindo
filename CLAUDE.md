@@ -41,7 +41,6 @@ Se houver conflito entre documentos, PARE e avise.
 | Dúvida sobre integração Todoist | Leia `docs/05_TODOIST.md` e decida |
 | Dúvida sobre fase/prioridade | Leia `docs/09_ROADMAP.md` e decida |
 | Task com escopo claro (<3 arquivos) | Execute — sem Plan Mode |
-| Typecheck/lint após edição | Rode e corrija sem pedir permissão |
 | Mensagem de commit | Analise diff e decida |
 | Nome de variável/função | Siga convenções do projeto |
 | PR/branch com CI verde (typecheck+lint+test) | Merge e push sozinho, sem perguntar |
@@ -88,8 +87,8 @@ final e precisa poder chamar a qualquer momento.
 1. **Plan Mode** para tarefas complexas (>3 arquivos).
 2. **Critérios de verificação antes de implementar** — o que significa "pronto" para esta task (ex: "typecheck passa, card faz swipe, som toca no concluir").
 3. Implemente seguindo as regras abaixo.
-4. Rode `bun run typecheck`, `bun run lint` e `bun run test` (suíte completa,
-   não só typecheck/lint) antes de commitar/mergear. Em PR, confira a
+4. Rode `bash scripts/check.sh` (typecheck, Biome, testes, harness) antes de
+   commitar/mergear; o hook de Stop já barra typecheck e testes relacionados. Em PR, confira a
    CONCLUSÃO explícita do CI (`gh pr checks` ou `--json statusCheckRollup`) —
    não confie só na saída do `gh pr checks --watch`, que pode sair antes do
    job de teste concluir.
@@ -295,7 +294,6 @@ Login → Fila priorizada (cards) → Ação (concluir/pular/voltar/adiar) → P
 
 A animação visual do card é SEMPRE igual entre swipe e teclado equivalentes: avançar faz carta voar pra esquerda; voltar faz carta voar pra direita.
 
-Histórico: original 2026-04-17 era ←avançar/→voltar. Invertida (B) na manhã 2026-04-20. Revertida Tinder-like na tarde 2026-04-20. Final: mobile Tinder + teclado browser (convenção híbrida).
 
 ### Botões do card
 - Concluir ✓ (com animação viciante)
@@ -352,43 +350,6 @@ WITH CHECK (usuario_id = auth.uid())
 - Nenhum texto técnico na UI — tudo amigável
 - Testes: co-locados em `*.test.ts(x)` ao lado dos arquivos
 - Defaults em arquivos de config: comentados e em inglês; textos de UI: pt-BR
-
----
-
-## ARQUITETURA FRONTEND
-
-### Rotas (App Router)
-```
-/                          → redirect /cards (se logado) ou /login
-/login                     → Supabase Auth
-/cadastro                  → criar conta
-/cards                     → tela principal (card swipeable)
-/tarefas                   → lista, filtros, busca
-/tarefas/[id]              → detalhe (edit)
-/projetos                  → gerenciar projetos (ordem + multiplicador)
-/tags                      → gerenciar tags (tipo de peso + valor)
-/gamificacao               → streak, XP, nível, heatmap
-/conquistas                → badges
-/calibracao                → wizard inicial e recalibrações
-/configuracoes             → abas: Perfil, Scoring, Todoist, IA, Notificações, Privacidade
-```
-
-### Camada de serviços (`src/services/`)
-- `tarefas.ts`, `lembretes.ts`, `projetos.ts`, `tags.ts`
-- `gamificacao.ts`, `calibracao.ts`, `historico.ts`
-- `todoist.ts`, `ai.ts`
-
-### Componentes críticos
-- `TaskCard` — swipe + keyboard + botões
-- `SwipeHandler` — gesto Framer Motion
-- `CompletionCelebration` — som + confetti + scale
-- `AdiamentoNivel2` — segundo swipe pra adiar manual
-- `KpiTile`, `StreakBadge`, `HeatmapGrafico`
-
-### Estado (Zustand)
-- `useCardStackStore` — fila atual, índice, histórico
-- `useGamificacaoStore` — streak, XP, nível, conquistas
-- `useConfigStore` — pesos de scoring, limiares
 
 ---
 
